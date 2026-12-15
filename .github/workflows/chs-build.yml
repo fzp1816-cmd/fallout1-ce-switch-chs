@@ -2,7 +2,7 @@ name: Chinese Switch build
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
@@ -17,26 +17,43 @@ jobs:
       - name: Build inside devkitPro container
         run: |
           docker run --rm -v "$PWD":/workspace devkitpro/devkita64:latest bash -lc '
-            set -euo pipefail
-            cd /workspace
-            export DEVKITPRO=/opt/devkitpro
-            export DEVKITA64=/opt/devkitpro/devkitA64
-            export PATH=$DEVKITA64/bin:$DEVKITPRO/tools/bin:$PATH
+          set -euo pipefail
+          cd /workspace
 
-            # 更新包数据库并安装 FreeType 及其常见依赖库
-            dkp-pacman -Sy --noconfirm --needed \
-              switch-freetype \
-              switch-libpng \
-              switch-zlib \
-              switch-bzip2
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITA64=/opt/devkitpro/devkitA64
+          export PATH=$DEVKITA64/bin:$DEVKITPRO/tools/bin:$PATH
 
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-                  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake -DNX=ON
+          # Install Nintendo Switch dependencies
+          dkp-pacman -Sy --noconfirm --needed \
+            switch-freetype \
+            switch-libpng \
+            switch-zlib \
+            switch-bzip2
 
-            # 修复 GCC 15 与旧版 libiconv 的 mbrtowc 声明冲突
-            find build/_deps -type f -name "loop_wchar.h" -exec sed -i "/extern size_t mbrtowc/d" {} +
+          # Configure FreeType include path
+          FREETYPE_INCLUDE="$DEVKITPRO/portlibs/switch/include/freetype2"
 
-            cmake --build build -j"$(nproc)"
+          if [ ! -f "$FREETYPE_INCLUDE/ft2build.h" ]; then
+            echo "ERROR: FreeType header not found"
+            exit 1
+          fi
+
+          # Configure CMake for Nintendo Switch
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake \
+            -DNX=ON \
+            -DCMAKE_CXX_FLAGS="-I$FREETYPE_INCLUDE"
+
+          # Fix GCC 15 and legacy libiconv conflict
+          if [ -d build/_deps ]; then
+            find build/_deps -type f -name "loop_wchar.h" \
+              -exec sed -i "/extern size_t mbrtowc/d" {} +
+          fi
+
+          # Build
+          cmake --build build -j"$(nproc)"
           '
 
       - name: Collect artifacts
