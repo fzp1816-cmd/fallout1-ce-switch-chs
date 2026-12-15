@@ -22,9 +22,20 @@ jobs:
             export DEVKITPRO=/opt/devkitpro
             export DEVKITA64=/opt/devkitpro/devkitA64
             export PATH=$DEVKITA64/bin:$DEVKITPRO/tools/bin:$PATH
+
+            # 更新包数据库并安装 FreeType 及其常见依赖库
+            dkp-pacman -Sy --noconfirm --needed \
+              switch-freetype \
+              switch-libpng \
+              switch-zlib \
+              switch-bzip2
+
             cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
                   -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake -DNX=ON
+
+            # 修复 GCC 15 与旧版 libiconv 的 mbrtowc 声明冲突
             find build/_deps -type f -name "loop_wchar.h" -exec sed -i "/extern size_t mbrtowc/d" {} +
+
             cmake --build build -j"$(nproc)"
           '
 
@@ -33,7 +44,7 @@ jobs:
           mkdir -p out
           cp build/fallout-ce.nro out/ || true
           cp build/fallout-ce.nso out/ || true
-          find build -type f -name "fallout-ce.nro" -exec cp {} out/ \; || true
+          find build -type f \( -name "fallout-ce.nro" -o -name "fallout-ce.nso" \) -exec cp {} out/ \; || true
           ls -la out
 
       - name: Upload NRO
