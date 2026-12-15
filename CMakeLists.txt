@@ -323,10 +323,7 @@ if(NX)
     include_directories(/opt/devkitpro/portlibs/switch/include)
     link_directories(/opt/devkitpro/portlibs/switch/lib /opt/devkitpro/libnx/lib)
     # freetype_manager.cc needs ft2build.h, dfile/xfile need zlib.h (portlibs).
-    target_include_directories(${EXECUTABLE_NAME} PRIVATE
-        /opt/devkitpro/portlibs/switch/include
-        /opt/devkitpro/portlibs/switch/include/freetype2
-    )
+    target_include_directories(${EXECUTABLE_NAME} PRIVATE /opt/devkitpro/portlibs/switch/include)
 
     find_package(SDL2 REQUIRED)
     find_package(ZLIB REQUIRED)
