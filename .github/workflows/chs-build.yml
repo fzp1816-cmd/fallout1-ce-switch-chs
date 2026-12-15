@@ -19,53 +19,57 @@ jobs:
           docker run --rm -v "$PWD":/workspace devkitpro/devkita64:latest bash -lc '
           set -euo pipefail
           cd /workspace
-
           export DEVKITPRO=/opt/devkitpro
           export DEVKITA64=/opt/devkitpro/devkitA64
           export PATH=$DEVKITA64/bin:$DEVKITPRO/tools/bin:$PATH
 
-          # Install Nintendo Switch dependencies
-          dkp-pacman -Sy --noconfirm --needed \
-            switch-freetype \
-            switch-libpng \
-            switch-zlib \
-            switch-bzip2
+          # Avoid contacting the package server if the image already has the required libraries.
+          packages=(switch-freetype switch-libpng switch-zlib switch-bzip2)
+          missing=()
+          for pkg in "${packages[@]}"; do
+            if ! dkp-pacman -Q "$pkg" >/dev/null 2>&1; then
+              missing+=("$pkg")
+            fi
+          done
 
-          # Configure FreeType include path
-          FREETYPE_INCLUDE="$DEVKITPRO/portlibs/switch/include/freetype2"
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing Switch packages: ${missing[*]}"
+            echo "Trying to install only missing packages without forcing a database refresh."
+            if ! dkp-pacman -S --noconfirm --needed "${missing[@]}"; then
+              echo "ERROR: Dependencies are missing and devkitPro package installation failed."
+              echo "If pkg.devkitpro.org returns HTTP 403, the package repository must be restored or a container image with dependencies must be used."
+              exit 1
+            fi
+          else
+            echo "All requested Switch packages are already installed; skipping pacman network access."
+          fi
 
-          if [ ! -f "$FREETYPE_INCLUDE/ft2build.h" ]; then
-            echo "ERROR: FreeType header not found"
+          # Confirm FreeType headers are available before building.
+          test -f "$DEVKITPRO/portlibs/switch/include/freetype2/ft2build.h" || {
+            echo "ERROR: FreeType header ft2build.h not found."
             exit 1
-          fi
+          }
 
-          # Configure CMake for Nintendo Switch
-          cmake -S . -B build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake \
-            -DNX=ON \
-            -DCMAKE_CXX_FLAGS="-I$FREETYPE_INCLUDE"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake -DNX=ON
 
-          # Fix GCC 15 and legacy libiconv conflict
+          # Preserve existing GCC 15 / libiconv compatibility workaround.
           if [ -d build/_deps ]; then
-            find build/_deps -type f -name "loop_wchar.h" \
-              -exec sed -i "/extern size_t mbrtowc/d" {} +
+            find build/_deps -type f -name "loop_wchar.h" -exec sed -i "/extern size_t mbrtowc/d" {} +
           fi
-
-          # Build
           cmake --build build -j"$(nproc)"
           '
 
       - name: Collect artifacts
         run: |
           mkdir -p out
-          cp build/fallout-ce.nro out/ || true
-          cp build/fallout-ce.nso out/ || true
-          find build -type f \( -name "fallout-ce.nro" -o -name "fallout-ce.nso" \) -exec cp {} out/ \; || true
-          ls -la out
+          find build -type f \( -name 'fallout-ce.nro' -o -name 'fallout-ce.nso' \) -exec cp {} out/ \;
+          ls -lh out
+          test -s out/fallout-ce.nro || { echo 'ERROR: fallout-ce.nro was not generated'; exit 1; }
 
       - name: Upload NRO
         uses: actions/upload-artifact@v4
         with:
           name: fallout-ce-chs-nro
           path: out/*
+          if-no-files-found: error
