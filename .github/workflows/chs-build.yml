@@ -1,0 +1,41 @@
+name: Chinese Switch build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  switch-build:
+    name: Build fallout-ce.nro (chs)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build inside devkitPro container
+        run: |
+          docker run --rm -v "$PWD":/workspace devkitpro/devkita64:latest bash -lc '
+            set -euo pipefail
+            cd /workspace
+            export DEVKITPRO=/opt/devkitpro
+            export DEVKITA64=/opt/devkitpro/devkitA64
+            export PATH=$DEVKITA64/bin:$DEVKITPRO/tools/bin:$PATH
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+                  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake -DNX=ON
+            cmake --build build -j"$(nproc)"
+          '
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          cp build/fallout-ce.nro out/ || true
+          cp build/fallout-ce.nso out/ || true
+          ls -la out
+
+      - name: Upload NRO
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout-ce-chs-nro
+          path: out/*

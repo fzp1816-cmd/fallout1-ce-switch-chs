@@ -1,0 +1,40 @@
+# Ignore build artifacts and generated files
+build/
+CMakeFiles/
+CMakeCache.txt
+CMakeScripts/
+Makefile
+cmake_install.cmake
+CTestTestfile.cmake
+_deps
+
+# Ignore Visual Studio files
+*.VC.db
+*.VC.VC.opendb
+
+# Ignore generated files
+*.o
+*.obj
+*.so
+*.a
+*.lib
+*.dll
+*.dylib
+*.exe
+*.out
+*.app
+
+# Ignore editor-specific files
+.vscode/
+.idea/
+*.swp
+*~
+
+# Ignore OS-specific files
+.DS_Store
+Thumbs.db
+
+# Ignore other temporary files
+*.log
+*.tmp
+*.nso
